@@ -135,17 +135,19 @@ final class TlsSocket {
         }
         let deadline = Date().addingTimeInterval(15)
         while Date() < deadline {
-            let readStatus = CFReadStreamGetStatus(read)
-            let writeStatus = CFWriteStreamGetStatus(write)
-            if readStatus == .error || writeStatus == .error {
+            // CFStreamStatus raw values: 0 notOpen, 1 opening, 2 open,
+            // 3 reading, 4 writing, 5 atEnd, 6 closed, 7 error. Swift does not
+            // expose an `.openCompleted` case (that is an event, not a status).
+            let readStatus = Int(CFReadStreamGetStatus(read).rawValue)
+            let writeStatus = Int(CFWriteStreamGetStatus(write).rawValue)
+            if readStatus == 7 || writeStatus == 7 {
                 let detail = String(format: "读 %@ / 写 %@",
                                    Self.describe(CFReadStreamGetError(read)),
                                    Self.describe(CFWriteStreamGetError(write)))
                 log(String(format: LD("直连配对：TLS 握手失败 %@"), detail))
                 throw LockdownFailure(message: String(format: L("TLS 握手失败：%@"), detail))
             }
-            if readStatus == .openCompleted || readStatus == .open,
-               writeStatus == .openCompleted || writeStatus == .open {
+            if (2...5).contains(readStatus), (2...5).contains(writeStatus) {
                 return
             }
             CFRunLoopRunInMode(mode, 0.05, true)
