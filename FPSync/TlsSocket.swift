@@ -18,12 +18,14 @@ final class TlsSocket {
     private let fd: CFSocketNativeHandle
     private let lock = NSLock()
     private var closed = false
+    private let logger: (String) -> Void
 
     private init(readStream: CFReadStream, writeStream: CFWriteStream,
-                 fd: CFSocketNativeHandle) {
+                 fd: CFSocketNativeHandle, log: @escaping (String) -> Void) {
         self.readStream = readStream
         self.writeStream = writeStream
         self.fd = fd
+        self.logger = log
     }
 
     // MARK: - Opening
@@ -110,7 +112,7 @@ final class TlsSocket {
                    Int(CFReadStreamGetStatus(read).rawValue),
                    Int(CFWriteStreamGetStatus(write).rawValue)))
         log(LD("直连配对：服务端口已建立系统 TLS 客户端通道"))
-        return TlsSocket(readStream: read, writeStream: write, fd: fd)
+        return TlsSocket(readStream: read, writeStream: write, fd: fd, log: log)
     }
 
     // MARK: - I/O
@@ -125,7 +127,7 @@ final class TlsSocket {
         let count = CFReadStreamRead(readStream, &buffer, buffer.count)
         if count <= 0 {
             let error = CFReadStreamGetError(readStream)
-            log(String(format: LD("直连配对：TLS 读结束 count=%d status=%d %@"),
+            logger(String(format: LD("直连配对：TLS 读结束 count=%d status=%d %@"),
                        Int(count), Int(CFReadStreamGetStatus(readStream).rawValue),
                        Self.describe(error)))
             return nil
@@ -147,7 +149,7 @@ final class TlsSocket {
             }
             if count <= 0 {
                 let error = CFWriteStreamGetError(writeStream)
-                log(String(format: LD("直连配对：TLS 写失败 count=%d status=%d %@"),
+                logger(String(format: LD("直连配对：TLS 写失败 count=%d status=%d %@"),
                            Int(count), Int(CFWriteStreamGetStatus(writeStream).rawValue),
                            Self.describe(error)))
                 return String(format: L("TLS 发送失败：%@"), Self.describe(error))
