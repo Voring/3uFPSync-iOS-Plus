@@ -62,27 +62,53 @@ final class TlsSocket {
         }
         // The property keys are addressed by their CFString content so this file
         // does not depend on how the SDK imports the typed CFStream enums.
+        // The leaf certificate alone is not enough for the device: it asks for
+        // the chain that leads to its own root, so the pairing record's root is
+        // appended. Peer-name checking and chain validation are off because the
+        // device certificate carries no name that matches the on-link address.
+        var chain: [Any] = [identity]
+        if let root = rootCertificate(pairingData: pairingData) {
+            chain.append(root)
+            log(LD("直连配对：客户端证书链已带上配对记录的根证书"))
+        } else {
+            log(LD("直连配对：配对记录里没有可用的根证书，只发送主机证书"))
+        }
         let settings: NSDictionary = [
             "kCFStreamSSLIsServer": kCFBooleanFalse as AnyObject,
             "kCFStreamSSLValidatesCertificateChain": kCFBooleanFalse as AnyObject,
-            "kCFStreamSSLCertificates": [identity] as NSArray,
+            "kCFStreamSSLAllowsAnyRoot": kCFBooleanTrue as AnyObject,
+            "kCFStreamSSLPeerName": kCFNull as AnyObject,
+            "kCFStreamSSLCertificates": chain as NSArray,
         ]
         let propertyKey = "kCFStreamPropertySSLSettings" as CFString
         setReadProperty(read, propertyKey, settings)
         setWriteProperty(write, propertyKey, settings)
+        // The device end of these service ports answers TLS 1.2; pinning the
+        // level keeps a 1.3-only attempt from being refused outright.
+        let levelKey = "kCFStreamPropertySocketSecurityLevel" as CFString
+        let levelValue = "kCFStreamSocketSecurityLevelTLSv1_2" as CFString
+        setReadProperty(read, levelKey, levelValue)
+        setWriteProperty(write, levelKey, levelValue)
 
-        guard CFWriteStreamOpen(write) else {
-            let error = CFWriteStreamGetError(write)
-            CFReadStreamClose(read)
-            throw LockdownFailure(message: String(format: L("TLS 握手失败：%@"),
-                                                  Self.describe(error)))
-        }
         guard CFReadStreamOpen(read) else {
             let error = CFReadStreamGetError(read)
+            log(String(format: LD("直连配对：读流打开失败 status=%d %@"),
+                       Int(CFReadStreamGetStatus(read).rawValue), Self.describe(error)))
             CFWriteStreamClose(write)
             throw LockdownFailure(message: String(format: L("TLS 握手失败：%@"),
                                                   Self.describe(error)))
         }
+        guard CFWriteStreamOpen(write) else {
+            let error = CFWriteStreamGetError(write)
+            log(String(format: LD("直连配对：写流打开失败 status=%d %@"),
+                       Int(CFWriteStreamGetStatus(write).rawValue), Self.describe(error)))
+            CFReadStreamClose(read)
+            throw LockdownFailure(message: String(format: L("TLS 握手失败：%@"),
+                                                  Self.describe(error)))
+        }
+        log(String(format: LD("直连配对：TLS 流已打开 status 读=%d 写=%d"),
+                   Int(CFReadStreamGetStatus(read).rawValue),
+                   Int(CFWriteStreamGetStatus(write).rawValue)))
         log(LD("直连配对：服务端口已建立系统 TLS 客户端通道"))
         return TlsSocket(readStream: read, writeStream: write, fd: fd)
     }
@@ -97,7 +123,13 @@ final class TlsSocket {
         if isClosed { return nil }
         var buffer = [UInt8](repeating: 0, count: 8192)
         let count = CFReadStreamRead(readStream, &buffer, buffer.count)
-        if count <= 0 { return nil }
+        if count <= 0 {
+            let error = CFReadStreamGetError(readStream)
+            log(String(format: LD("直连配对：TLS 读结束 count=%d status=%d %@"),
+                       Int(count), Int(CFReadStreamGetStatus(readStream).rawValue),
+                       Self.describe(error)))
+            return nil
+        }
         return Data(buffer[0..<count])
     }
 
@@ -115,6 +147,9 @@ final class TlsSocket {
             }
             if count <= 0 {
                 let error = CFWriteStreamGetError(writeStream)
+                log(String(format: LD("直连配对：TLS 写失败 count=%d status=%d %@"),
+                           Int(count), Int(CFWriteStreamGetStatus(writeStream).rawValue),
+                           Self.describe(error)))
                 return String(format: L("TLS 发送失败：%@"), Self.describe(error))
             }
             sent += count
@@ -212,6 +247,15 @@ final class TlsSocket {
         }
         log(LD("直连配对：已从配对记录取出主机证书，作为 TLS 客户端身份"))
         return identity
+    }
+
+    private static func rootCertificate(pairingData: Data) -> SecCertificate? {
+        guard let plist = try? PropertyListSerialization.propertyList(from: pairingData,
+                                                                     format: nil),
+              let record = plist as? [String: Any],
+              let pem = record["RootCertificate"] as? Data,
+              let der = der(fromPEM: pem) else { return nil }
+        return SecCertificateCreateWithData(nil, der as CFData)
     }
 
     private static func der(fromPEM data: Data) -> Data? {
