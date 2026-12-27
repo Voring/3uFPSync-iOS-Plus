@@ -1,4 +1,7 @@
-- 修复：TLS 流在 `Open` 之后其实还没握手完（CFStream 是异步打开，状态仍是 `opening`），之前直接读写，第一次读就拿到 CFNetwork -9807。
-- 现在打开后会跑当前 run loop 直到读/写两条流都 `openCompleted`（也就是握手完成）再开始收发；失败时直接把读/写的错误码打出来。
-- 客户端证书仍是「主机证书 + 配对根证书」整条链，关闭域名与链校验，固定 TLS 1.2。
-- 构建成功后 workflow 自动发布 Release。
+## 1.0.14
+
+与 1.0.13 相比：
+
+- 修正 TLS 参数写入：改用 CFNetwork 的真实常量 `kCFStreamSSLIsServer` / `kCFStreamSSLValidatesCertificateChain` / `kCFStreamSSLAllowsAnyRoot` / `kCFStreamSSLPeerName` / `kCFStreamSSLCertificates`，并记录写入是否成功（`SSL 参数写入 读=是 写=是`）。1.0.13 及之前用字符串键，设备端表现为 `errSSLXCertChainInvalid (-9807)`，即证书链校验仍是默认开启。
+- 去掉 `kCFStreamPropertySocketSecurityLevel` 的调用：在 SSL 参数之后设置它会重置 SSL 配置，等价于把校验恢复成默认。
+- 新增 Network.framework 兜底通道：CFStream 通道握手失败时，自动用主机的 Network 栈对同一服务端口重新拨号建 TLS（带配对记录的主机证书、跳过服务端证书校验、最低 TLS 1.2），并在日志里标注走的是哪条通道。

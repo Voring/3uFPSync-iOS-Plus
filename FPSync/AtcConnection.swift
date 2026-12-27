@@ -112,6 +112,18 @@ final class AtcConnection {
         self.closeTransport = { tls.close() }
     }
 
+    init(nwTls: NwTlsChannel, log: @escaping (String) -> Void) {
+        self.log = log
+        let state = CloseState()
+        self.closeState = state
+        self.readChunk = { nwTls.read() }
+        self.writeChunk = { data in
+            if state.isClosed { return L("连接已关闭") }
+            return nwTls.write(data)
+        }
+        self.closeTransport = { nwTls.close() }
+    }
+
     /// Plain TCP socket (legacy pairing, non-SSL ATC). The socket should
     /// already have SO_RCVTIMEO / SO_SNDTIMEO set.
     init(socket: Int32, log: @escaping (String) -> Void) {

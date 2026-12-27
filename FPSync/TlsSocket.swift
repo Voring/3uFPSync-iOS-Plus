@@ -75,22 +75,23 @@ final class TlsSocket {
         } else {
             log(LD("直连配对：配对记录里没有可用的根证书，只发送主机证书"))
         }
+        // The keys are the real CFNetwork constants (their CFString content is
+        // exactly what CFNetwork looks for). Setting the socket security level is
+        // deliberately skipped: doing it after the SSL settings dictionary resets
+        // that dictionary, which is how the earlier builds ended up with default
+        // trust evaluation and `errSSLXCertChainInvalid` (-9807).
         let settings: NSDictionary = [
-            "kCFStreamSSLIsServer": kCFBooleanFalse as AnyObject,
-            "kCFStreamSSLValidatesCertificateChain": kCFBooleanFalse as AnyObject,
-            "kCFStreamSSLAllowsAnyRoot": kCFBooleanTrue as AnyObject,
-            "kCFStreamSSLPeerName": kCFNull as AnyObject,
-            "kCFStreamSSLCertificates": chain as NSArray,
+            kCFStreamSSLIsServer: kCFBooleanFalse as AnyObject,
+            kCFStreamSSLValidatesCertificateChain: kCFBooleanFalse as AnyObject,
+            kCFStreamSSLAllowsAnyRoot: kCFBooleanTrue as AnyObject,
+            kCFStreamSSLPeerName: kCFNull as AnyObject,
+            kCFStreamSSLCertificates: chain as NSArray,
         ]
         let propertyKey = "kCFStreamPropertySSLSettings" as CFString
-        setReadProperty(read, propertyKey, settings)
-        setWriteProperty(write, propertyKey, settings)
-        // The device end of these service ports answers TLS 1.2; pinning the
-        // level keeps a 1.3-only attempt from being refused outright.
-        let levelKey = "kCFStreamPropertySocketSecurityLevel" as CFString
-        let levelValue = "kCFStreamSocketSecurityLevelTLSv1_2" as CFString
-        setReadProperty(read, levelKey, levelValue)
-        setWriteProperty(write, levelKey, levelValue)
+        let readApplied = setReadProperty(read, propertyKey, settings)
+        let writeApplied = setWriteProperty(write, propertyKey, settings)
+        log(String(format: LD("直连配对：SSL 参数写入 读=%@ 写=%@"),
+                   readApplied ? "是" : "否", writeApplied ? "是" : "否"))
 
         guard CFReadStreamOpen(read) else {
             let error = CFReadStreamGetError(read)
@@ -258,7 +259,7 @@ final class TlsSocket {
     private static let identityCreate: IdentityCreate? =
         symbol("SecIdentityCreate", in: securityPath)
 
-    private static func clientIdentity(pairingData: Data,
+    static func clientIdentity(pairingData: Data,
                                        log: @escaping (String) -> Void) throws -> SecIdentity {
         guard let plist = try? PropertyListSerialization.propertyList(from: pairingData,
                                                                      format: nil),

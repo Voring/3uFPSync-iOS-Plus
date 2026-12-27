@@ -268,9 +268,19 @@ final class LockdownTransport {
             return AtcConnection(socket: socket, log: connectionLog)
         }
         let fd = service.fd
-        let channel = try TlsSocket.wrap(fd: fd, pairingData: pairingData, log: connectionLog)
-        releaseSocket(name)
-        return AtcConnection(tls: channel, log: connectionLog)
+        do {
+            let channel = try TlsSocket.wrap(fd: fd, pairingData: pairingData, log: connectionLog)
+            releaseSocket(name)
+            return AtcConnection(tls: channel, log: connectionLog)
+        } catch {
+            connectionLog(String(format: LD("直连配对：CFStream 通道失败（%@），改用 Network.framework 重新拨 %@:%d"),
+                                error.localizedDescription, candidate.ip, Int(service.port)))
+            releaseSocket(name)
+            shutdown(fd, SHUT_RDWR)
+            let channel = try NwTlsChannel.connect(host: candidate.ip, port: service.port,
+                                                  pairingData: pairingData, log: connectionLog)
+            return AtcConnection(nwTls: channel, log: connectionLog)
+        }
     }
 
     /// Hands the socket to a TLS channel: stop tracking it so `close()` does not
