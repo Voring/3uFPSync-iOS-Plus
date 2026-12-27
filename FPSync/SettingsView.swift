@@ -436,23 +436,23 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
             LabeledContent(L("系统要求")) {
-                Text(L("iOS 17 或更高版本"))
+                Text(L("iOS 16.4 或更高版本"))
                     .foregroundStyle(.secondary)
             }
             LabeledContent(L("原作者")) {
                 Text("soci-art")
                     .foregroundStyle(.secondary)
             }
-            LabeledContent(L("本分支")) {
-                Text("shima0625")
+            LabeledContent(L("合并来源")) {
+                Text("soci-art + shima0625")
                     .foregroundStyle(.secondary)
             }
-            Link(destination: URL(string: "https://github.com/shima0625/3uFPSync-iOS")!) {
+            Link(destination: URL(string: "https://github.com/Voring/3uFPSync-iOS-Plus")!) {
                 HStack(spacing: 6) {
                     Text(L("本仓库"))
                         .foregroundStyle(.primary)
                     Spacer(minLength: 8)
-                    Text("shima0625/3uFPSync-iOS")
+                    Text("Voring/3uFPSync-iOS-Plus")
                         .foregroundStyle(.secondary)
                     Image(systemName: "arrow.up.right")
                         .font(.caption.weight(.semibold))
@@ -460,7 +460,7 @@ struct SettingsView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .accessibilityLabel(L("本仓库 shima0625/3uFPSync-iOS，点击打开 GitHub"))
+            .accessibilityLabel("本仓库 Voring/3uFPSync-iOS-Plus，点击打开 GitHub")
             Link(destination: URL(string: "https://github.com/soci-art/3uFPSync-iOS")!) {
                 HStack(spacing: 6) {
                     Text(L("派生元"))

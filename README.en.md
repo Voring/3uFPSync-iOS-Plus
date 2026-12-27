@@ -108,7 +108,7 @@ Each route fixes the server it syncs with and the target account it rebuilds to.
 
 ## Known Limitations
 
-- **Supported OS**: this build runs on iOS 16.4 and later (deployment target 16.4). The install flow depends on the device's RSD (`CoreDeviceProxy`), so on **iOS 16 you only get the UI, pairing and logs** and cannot install. VPN-free direct mode also needs iOS 17 or later.
+- **Supported OS**: this build runs on iOS 16.4 and later (deployment target 16.4). Installing with a classic lockdown record does **not** need RSD: AFC, ATC and installation_proxy are all started with `lockdownd_start_service` on the device's own ports, so **real installs work from iOS 16.4** and need neither the built-in loopback nor LocalDevVPN. Only RPPairing-only records depend on the device's RSD (`CoreDeviceProxy`, iOS 17.4+) or a loopback VPN.
 - Installation needs either a **remote pairing record** (wireless pairing or an imported remote pairing file) or a **classic lockdown / composite pairing record**. Lockdown records use the VPN-free direct route. Direct mode requires **Wi-Fi or a Personal Hotspot**; cellular only (`pdp_ip0`) does not work. Upstream ldprobe targets iOS 26.4 and later (upstream verified 26.4.2 / 27.0 / 27.0.1, plus 27.2 on an iPhone15,3), but this fork has not been verified on a device yet. On failure, a file containing RPPairing falls back to the loopback route automatically.
 - Encrypted IPAs are supported when `priv` opens with the **c1f2 credential** or the **source credential** entered in Settings and the SINF is compatible. Regular 3uTools packages are the former. SINF versions and structures differ between apps and are not verified individually. Originals without a matching source credential, decrypted packages, and packages with a special or unreadable SINF do not work.
 - Generation alone needs no pairing or device. However, installing a generated a775 package on a device still requires that device to have passed i4 authorization. Rebuilding the key is not enough.
@@ -131,13 +131,14 @@ The built-in loopback needs `com.apple.developer.networking.networkextension` (p
 - **Two-step install**: both syncing the account into the device keybag (server authorization) and personalizing the IPA to that account are required. Even after rebuilding locally to a775, the install fails unless the device has passed i4 authorization.
 - **SINF structure**: only `.sinf` is tied to the account. The `.supf` files do not depend on it and are shared by c1f2 and a775. Re-personalization rebuilds only the selector / name and `priv` (`priv` is AES-128-CBC, `K_aes = credential XOR 0x30`, IV = `MD5(name + iviv)`); clear data such as the work key is preserved.
 - **About a775**: a775 is a shared account key, not a personal one, of the same kind as c1f2 (a public value). This fork bundles it (`SINFProcessor.Target.a775` in `FPSync/IPA/SINF.swift`). It was obtained by adapting `credential-retrieval` from `fairplay-decrypt` to run over Wi‑Fi SSH against a device, and confirmed by decrypting a known sample's `priv` into `clear` (which begins with the magic `itun`).
-- **VPN-free direct mode**: connects to the device's own 62078 with the classic lockdown record, keeps answering `com.apple.mobile.heartbeat`, and brings up RSD through `CoreDeviceProxy`. The socket uses `AF_INET6` + `IPV6_V6ONLY=0` + `IPV6_BOUND_IF(lo0)` towards `::ffff:<en*/bridge* IPv4>`. See [`docs/DIRECT_PAIRING.md`](docs/DIRECT_PAIRING.md).
+- **VPN-free direct mode**: connects to the device's own 62078 with the classic lockdown record, runs `lockdownd_start_session`, then starts whatever service is needed (`com.apple.afc`, `com.apple.atc`, `com.apple.mobile.installation_proxy`) with `lockdownd_start_service` and dials its port through the same `AF_INET6` + `IPV6_V6ONLY=0` + `IPV6_BOUND_IF(lo0)` socket towards `::ffff:<en*/bridge* IPv4>`. This route never touches `CoreDeviceProxy`, so it installs on iOS 16 too; the RSD route is only a fallback for iOS 17.4+. See [`docs/DIRECT_PAIRING.md`](docs/DIRECT_PAIRING.md).
 
 ## Layout
 
 - `FPSync/`: install flow and UI
 - `FPSync/IPA/`: SINF rewriting and ZIP rebuilding inside the IPA (`SINFProcessor.Target` defines c1f2 and a775)
-- `FPSync/DirectLockdownTransport.swift`, `FPSync/DirectTunnel.swift`: VPN-free direct mode (lockdown → heartbeat → CoreDeviceProxy → RSD)
+- `FPSync/LockdownTransport.swift`: lockdown service transport for VPN-free installs (AFC / ATC / installation_proxy, works on iOS 16)
+- `FPSync/DirectLockdownTransport.swift`, `FPSync/DirectTunnel.swift`: RSD fallback (lockdown → heartbeat → CoreDeviceProxy → RSD, iOS 17.4+)
 - `Shared/`: protocol and shared models, `L10n.swift` / `L10nDirect.swift` (localization; unsupported languages fall back to English)
 - `FPSyncTunnel/`: built-in loopback extension
 - `FPSyncWidgets/`: Dynamic Island extension for the wireless pairing PIN

@@ -138,7 +138,7 @@ final class InstallViewModel: ObservableObject {
     var isDirectReady: Bool { hasDirectPairing && hasDirectCandidate }
     var directStatusText: String {
         guard hasPairing else { return LD("免 VPN · 未配对") }
-        guard hasDirectPairing else { return LD("免 VPN · 需要复合配对") }
+        guard hasDirectPairing else { return LD("免 VPN · 需要传统配对") }
         guard hasDirectCandidate else { return LD("免 VPN · 等待 Wi-Fi/热点") }
         return LD("免 VPN · 就绪")
     }

@@ -65,3 +65,17 @@
 - Wi-Fi か個人ホットスポットが必須。セルラーだけでは使えない。
 - 上流 ldprobe の対象は iOS 26.4 以降（上流は 26.4.2 / 27.0 / 27.0.1、27.2 の iPhone15,3 で実測）。本フォークでは実機検証していないため、失敗したらループバック経路を使ってください。
 - lockdown のみのファイルは、直結に失敗するとフォールバック先がない。
+
+## lockdown サービスの直結（iOS 16 対応）
+
+`com.apple.internal.devicecompute.CoreDeviceProxy` は iOS 17 以降にしかありません。iOS 16 系でも実機インストールできるように、classic 記録の経路は **RSD を通さない** ように切り替えました（`FPSync/LockdownTransport.swift`）。
+
+1. `DirectLockdownTransport.openSocket` で本機 62078 に接続し、`idevice_from_fd` → `lockdownd_new` → `lockdownd_start_session`（classic 記録）まで進む。
+2. 以降は必要なサービスをその都度 `lockdownd_start_service` で起動し、返ってきたポートへ同じソケット（lo0 バインド + `::ffff:<en*/bridge* IPv4>`）で接続する。
+   - `com.apple.afc`：`afc_client_new` で AFC クライアントを作り、`/PublicStaging` への書き込みと `/AirFair/sync/*` の読み書きに使う。
+   - `com.apple.atc`：`AtcConnection` に渡して step2 → ATC `RequestingSync` / `ReadyForSync` → step3 をそのまま流す（RSDCheckin は不要）。
+   - `com.apple.mobile.installation_proxy`：`Lookup` / `Install` / `Upgrade` を 4 バイト big-endian 長 + plist の framing で直接送る。
+3. 端末が TLS を要求したサービスは `idevice_start_session`（classic 記録）で TLS を張ってから使う。ATC と installation_proxy は平文ポートのことが多く、その場合は素の socket 経路（`AtcConnection(socket:)`）を使う。
+4. RSD 経路（`DirectTunnel`）は iOS 17.4 以降のフォールバックとして残してあり、classic セッションが拒否されたときだけ試す。
+
+この構成では heartbeat は不要（lockdown セッションは 62078 の socket が開いている間だけ有効）。iOS 16.4.1 実機では「62078 接続 → セッション → 各サービス起動」まで通ることを確認済み。

@@ -108,7 +108,7 @@ LocalDevVPN や内蔵ループバックを開かずにインストールした�
 
 ## 既知の制限
 
-- **対応 OS**：このビルドは iOS 16.4 以降で動きます（部署目標 16.4）。ただしインストール処理は端末側の RSD（`CoreDeviceProxy`）に依存するため、**iOS 16 系では画面・配対・ログだけ**が使え、端末へのインストールはできません。VPN 不要の直結も iOS 17 以降が必要です。
+- **対応 OS**：このビルドは iOS 16.4 以降で動きます（部署目標 16.4）。classic lockdown 記録でのインストールは **RSD を使いません**：AFC・ATC・installation_proxy はすべて `lockdownd_start_service` で端末側ポートに起動するため、**iOS 16.4 から実機インストールできます**。内蔵ループバックも LocalDevVPN も不要です。RPPairing のみの記録だけが端末側 RSD（`CoreDeviceProxy`、iOS 17.4 以降）またはループバックを必要とします。
 - インストールには**リモート配対記録**（無線配対、またはリモート配対ファイルの取り込み）か、**classic lockdown / 複合ペアリング記録**が要ります。lockdown 記録は VPN 不要の直結経路で使います。直結は **Wi-Fi か個人ホットスポット**が必須で、セルラーだけ（`pdp_ip0`）では使えません。上流 ldprobe の対象は iOS 26.4 以降（上流は 26.4.2 / 27.0 / 27.0.1 と 27.2 の iPhone15,3 で実測）ですが、本フォークでは実機検証していません。失敗したときは RPPairing があればループバック経路に自動で回ります。
 - `priv` が **c1f2 資格情報**または**設定に入れた源凭証**で解け、SINF が互換な暗号化 IPA に対応します。3uTools の通常パッケージは前者です。App ごとに SINF の版や構造が違い得るため、個別には検証していません。源凭証のない原本、復号済みパッケージ、SINF が特殊で解けないパッケージは入りません。
 - 生成だけなら配対や端末は要りません。ただし、生成した a775 パッケージを実機へ入れるには、その端末が i4 認証に通っている必要があります。鍵を作り直すだけでは足りません。
@@ -131,13 +131,14 @@ CI がビルドするのは**未署名** IPA です。再署名のときは次�
 - **2 段階のインストール**：端末の keybag へ口座を同期（サーバ認証）することと、IPA をその口座へ個性化することの両方が要ります。a775 へローカルで作り直しても、端末が i4 認証に通っていなければインストールは失敗します。
 - **SINF の構造**：口座に紐づくのは `.sinf` だけです。`.supf` 系は口座に依存せず、c1f2 / a775 で共通です。再個性化では selector / name と `priv` だけを作り直します（`priv` は AES-128-CBC、`K_aes = credential XOR 0x30`、IV = `MD5(name + iviv)`）。work key などの clear は保ちます。
 - **a775 について**：a775 は特定個人ではなく共有の口座鍵で、c1f2（公開値）と同じ種類のものです。本フォークはこれを内蔵します（`FPSync/IPA/SINF.swift` の `SINFProcessor.Target.a775`）。取得は `fairplay-decrypt` の `credential-retrieval` を Wi‑Fi SSH 対応にして実機から行いました。既知サンプルの `priv` が `clear`（先頭マジック `itun`）へ復号できることで確かめています。
-- **VPN 不要の直結**：classic lockdown 記録で本機の 62078 に接続し、`com.apple.mobile.heartbeat` に応答したまま `CoreDeviceProxy` で RSD を張ります。ソケットは `AF_INET6` + `IPV6_V6ONLY=0` + `IPV6_BOUND_IF(lo0)` で `::ffff:<en*/bridge* の IPv4>` 宛に接続します。詳細は [`docs/DIRECT_PAIRING.md`](docs/DIRECT_PAIRING.md)。
+- **VPN 不要の直結**：classic lockdown 記録で本機の 62078 に接続し、`lockdownd_start_session` の後、必要なサービス（`com.apple.afc`・`com.apple.atc`・`com.apple.mobile.installation_proxy`）を `lockdownd_start_service` で起動して、そのポートへ同じソケット（`AF_INET6` + `IPV6_V6ONLY=0` + `IPV6_BOUND_IF(lo0)`、`::ffff:<en*/bridge* の IPv4>` 宛）で接続します。`CoreDeviceProxy` を通らないので iOS 16 でもインストールできます。RSD 経路は iOS 17.4 以降のフォールバックです。詳細は [`docs/DIRECT_PAIRING.md`](docs/DIRECT_PAIRING.md)。
 
 ## ディレクトリ
 
 - `FPSync/`：インストール処理と画面
 - `FPSync/IPA/`：IPA 内の SINF 書き換えと ZIP 再構成（`SINFProcessor.Target` に c1f2 / a775 を定義）
-- `FPSync/DirectLockdownTransport.swift`・`FPSync/DirectTunnel.swift`：VPN 不要の直結（lockdown → heartbeat → CoreDeviceProxy → RSD）
+- `FPSync/LockdownTransport.swift`：VPN 不要の直結のサービス層（AFC / ATC / installation_proxy、iOS 16 でもインストール可）
+- `FPSync/DirectLockdownTransport.swift`・`FPSync/DirectTunnel.swift`：RSD フォールバック（lockdown → heartbeat → CoreDeviceProxy → RSD、iOS 17.4 以降）
 - `Shared/`：プロトコルと共有モデル、`L10n.swift` / `L10nDirect.swift`（多言語、対応外は英語）
 - `FPSyncTunnel/`：内蔵ループバック拡張
 - `FPSyncWidgets/`：無線配対 PIN の Dynamic Island 拡張

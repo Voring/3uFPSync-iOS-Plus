@@ -81,7 +81,7 @@ enum DirectTunnel {
         throw DirectTunnelError(message: "直连配对失败：lockdownd 没有接受任何本机地址")
     }
 
-    private static func classicPairingData(from data: Data) -> Data {
+    static func classicPairingData(from data: Data) -> Data {
         guard let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
               let dictionary = plist as? [String: Any] else { return data }
         let filtered = dictionary.filter { classicKeys.contains($0.key) }
@@ -255,13 +255,13 @@ enum DirectTunnel {
         return DirectTunnelHandles(adapter: adapter, handshake: handshake, heartbeat: heartbeat)
     }
 
-    /// `CoreDeviceProxy` arrived with iOS 17. On iOS 16 and earlier lockdownd
-    /// answers `InvalidService`, which on its own says nothing to the user, so
-    /// add a line that states what is missing and what to use instead.
+    /// `CoreDeviceProxy` is only available from iOS 17 on. A classic pairing
+    /// file takes the lockdown-service route long before this, so this text is
+    /// just context for the rare case where the RSD route is reached.
     private static func explainCoreDeviceProxy(_ error: Error) -> Error {
         let text = error.localizedDescription
         guard text.contains("InvalidService") else { return error }
-        return DirectTunnelError(message: LD("设备端没有 CoreDeviceProxy 服务（iOS 16 及更早不提供），免 VPN 直连需要 iOS 17 及以上；请改用内置回环或 LocalDevVPN"))
+        return DirectTunnelError(message: String(format: LD("RSD 直连不可用：%@"), text))
     }
 
     private static func take(_ error: UnsafeMutablePointer<IdeviceFfiError>?,
