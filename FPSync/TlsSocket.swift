@@ -45,13 +45,15 @@ final class TlsSocket {
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &sendTimeout,
                    socklen_t(MemoryLayout<timeval>.size))
 
-        var readStream: CFReadStream?
-        var writeStream: CFWriteStream?
+        var readStream: Unmanaged<CFReadStream>?
+        var writeStream: Unmanaged<CFWriteStream>?
         CFStreamCreatePairWithSocket(kCFAllocatorDefault, fd, &readStream, &writeStream)
-        guard let read = readStream, let write = writeStream else {
+        guard let readRef = readStream, let writeRef = writeStream else {
             Darwin.close(fd)
             throw LockdownFailure(message: L("无法为服务端口创建 TLS 流"))
         }
+        let read = readRef.takeRetainedValue()
+        let write = writeRef.takeRetainedValue()
 
         guard let setReadProperty = readPropertySetter,
               let setWriteProperty = writePropertySetter else {
