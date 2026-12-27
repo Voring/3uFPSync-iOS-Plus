@@ -76,14 +76,15 @@ final class TlsSocket {
             log(LD("直连配对：配对记录里没有可用的根证书，只发送主机证书"))
         }
         // The keys are the real CFNetwork constants (their CFString content is
-        // exactly what CFNetwork looks for). Setting the socket security level is
+        // exactly what CFNetwork looks for). `kCFStreamSSLAllowsAnyRoot` is not
+        // usable from Swift (deprecated before iOS 7) and is redundant once the
+        // chain validation flag is off. Setting the socket security level is
         // deliberately skipped: doing it after the SSL settings dictionary resets
         // that dictionary, which is how the earlier builds ended up with default
         // trust evaluation and `errSSLXCertChainInvalid` (-9807).
         let settings: NSDictionary = [
             kCFStreamSSLIsServer: kCFBooleanFalse as AnyObject,
             kCFStreamSSLValidatesCertificateChain: kCFBooleanFalse as AnyObject,
-            kCFStreamSSLAllowsAnyRoot: kCFBooleanTrue as AnyObject,
             kCFStreamSSLPeerName: kCFNull as AnyObject,
             kCFStreamSSLCertificates: chain as NSArray,
         ]

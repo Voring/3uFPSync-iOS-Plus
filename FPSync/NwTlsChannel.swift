@@ -47,7 +47,7 @@ final class NwTlsChannel {
     }
 
     private func waitUntilReady(host: String, port: UInt16) throws {
-        log(String(format: LD("Network TLS：连接 %@:%d"), host, Int(port)))
+        logger(String(format: LD("Network TLS：连接 %@:%d"), host, Int(port)))
         let semaphore = DispatchSemaphore(value: 0)
         let lock = NSLock()
         var failure: String?
@@ -92,7 +92,7 @@ final class NwTlsChannel {
             connection.cancel()
             throw LockdownFailure(message: String(format: L("TLS 握手失败：%@"), detail))
         }
-        log(LD("Network TLS：握手完成"))
+        logger(LD("Network TLS：握手完成"))
     }
 
     /// Blocking read used by the ATC frame parser. Returns nil on EOF or error.
@@ -114,13 +114,13 @@ final class NwTlsChannel {
             semaphore.signal()
         }
         if semaphore.wait(timeout: .now() + 30) == .timedOut {
-            log(LD("Network TLS：读超时"))
+            logger(LD("Network TLS：读超时"))
             return nil
         }
         lock.lock()
         defer { lock.unlock() }
         if let failure {
-            log(String(format: LD("Network TLS：读结束 %@"), failure))
+            logger(String(format: LD("Network TLS：读结束 %@"), failure))
             return nil
         }
         if payload == nil { logger(LD("Network TLS：没有更多数据")) }
@@ -146,7 +146,7 @@ final class NwTlsChannel {
         lock.lock()
         defer { lock.unlock() }
         if let failure {
-            log(String(format: LD("Network TLS：写失败 %@"), failure))
+            logger(String(format: LD("Network TLS：写失败 %@"), failure))
         }
         return failure
     }
