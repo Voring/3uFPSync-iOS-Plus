@@ -111,8 +111,50 @@ final class TlsSocket {
         log(String(format: LD("直连配对：TLS 流已打开 status 读=%d 写=%d"),
                    Int(CFReadStreamGetStatus(read).rawValue),
                    Int(CFWriteStreamGetStatus(write).rawValue)))
+        // CFStream opens asynchronously: right after `Open` the status is still
+        // `opening`, and the TLS negotiation only advances while the stream sits
+        // on a run loop. Without this the first read sees `error` with a CFNetwork
+        // code (that is the -9807 seen on device).
+        try waitForHandshake(read: read, write: write, log: log)
         log(LD("直连配对：服务端口已建立系统 TLS 客户端通道"))
         return TlsSocket(readStream: read, writeStream: write, fd: fd, log: log)
+    }
+
+    /// Pumps the current run loop until both streams finish opening (which for a
+    /// TLS stream means the handshake completed), then takes them off the loop so
+    /// the blocking reads below work on the calling thread.
+    private static func waitForHandshake(read: CFReadStream, write: CFWriteStream,
+                                         log: @escaping (String) -> Void) throws {
+        let runLoop = CFRunLoopGetCurrent()
+        let mode = CFRunLoopMode.defaultMode
+        CFReadStreamScheduleWithRunLoop(read, runLoop, mode)
+        CFWriteStreamScheduleWithRunLoop(write, runLoop, mode)
+        defer {
+            CFReadStreamUnscheduleFromRunLoop(read, runLoop, mode)
+            CFWriteStreamUnscheduleFromRunLoop(write, runLoop, mode)
+        }
+        let deadline = Date().addingTimeInterval(15)
+        while Date() < deadline {
+            let readStatus = CFReadStreamGetStatus(read)
+            let writeStatus = CFWriteStreamGetStatus(write)
+            if readStatus == .error || writeStatus == .error {
+                let detail = String(format: "读 %@ / 写 %@",
+                                   Self.describe(CFReadStreamGetError(read)),
+                                   Self.describe(CFWriteStreamGetError(write)))
+                log(String(format: LD("直连配对：TLS 握手失败 %@"), detail))
+                throw LockdownFailure(message: String(format: L("TLS 握手失败：%@"), detail))
+            }
+            if readStatus == .openCompleted || readStatus == .open,
+               writeStatus == .openCompleted || writeStatus == .open {
+                return
+            }
+            CFRunLoopRunInMode(mode, 0.05, true)
+        }
+        let detail = String(format: "读 %@ / 写 %@",
+                            Self.describe(CFReadStreamGetError(read)),
+                            Self.describe(CFWriteStreamGetError(write)))
+        log(String(format: LD("直连配对：TLS 握手超时 %@"), detail))
+        throw LockdownFailure(message: String(format: L("TLS 握手失败：%@"), detail))
     }
 
     // MARK: - I/O
