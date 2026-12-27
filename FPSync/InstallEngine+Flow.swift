@@ -473,7 +473,11 @@ extension InstallEngine {
         let outcome: AtcHandshake.Outcome
         switch atcResult {
         case .success(let value): outcome = value
-        case .failure(let failure): throw InstallFailure(message: failure.message)
+        case .failure(let failure):
+            if transport.atcAnnouncedTLS {
+                throw InstallFailure(message: L("授权失败：com.apple.atc 公布 TLS=是，明文连接收不到启动消息；本版本还不支持 TLS 授权"))
+            }
+            throw InstallFailure(message: failure.message)
         }
         guard let readyGrappa = outcome.readyGrappa, !readyGrappa.isEmpty else {
             throw InstallFailure(message: L("ReadyForSync 里没有 DeviceInfo.Grappa"))

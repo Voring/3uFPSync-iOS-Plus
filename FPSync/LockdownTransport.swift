@@ -16,7 +16,7 @@ struct LockdownService {
     let usesTLS: Bool
     let fd: Int32
     /// `IdeviceHandle` for the service socket. Consumed by the FFI client that
-    /// takes ownership (AFC) or by `idevice_to_stream`; nil afterwards.
+    /// takes ownership (AFC) or by the plain-socket connection; nil afterwards.
     var device: OpaquePointer?
 }
 
@@ -33,6 +33,8 @@ final class LockdownTransport {
     private var client: OpaquePointer
     private var pairRecord: OpaquePointer
     private var services: [LockdownService] = []
+    /// Whether `com.apple.atc` announced `EnableServiceSSL` on this device.
+    private(set) var atcAnnouncedTLS = false
     private let log: (String) -> Void
     private var closed = false
 
@@ -179,7 +181,10 @@ final class LockdownTransport {
     /// Starts `name` and opens its socket. The caller never owns the socket:
     /// `close()` shuts everything down.
     @discardableResult
-    func startService(_ name: String) throws -> LockdownService {
+    /// Starts a classic service. `tls` must only be true for callers that read
+    /// through the `IdeviceHandle` (AFC): the TLS session wraps the socket, so a
+    /// plain-text reader must not have it enabled.
+    func startService(_ name: String, tls: Bool = false) throws -> LockdownService {
         var port: UInt16 = 0
         var usesTLS = false
         var startError: UnsafeMutablePointer<IdeviceFfiError>?
@@ -206,7 +211,7 @@ final class LockdownTransport {
             shutdown(fd, SHUT_RDWR)
             throw LockdownFailure(message: error.message)
         }
-        if usesTLS, let device,
+        if tls, usesTLS, let device,
            let error = Self.take(idevice_start_session(device, pairRecord, false),
                             "\(name) TLS 会话失败") {
             idevice_free(device)
@@ -221,7 +226,7 @@ final class LockdownTransport {
 
     /// AFC over the classic service. The FFI client takes the Idevice handle.
     func afcClient() throws -> OpaquePointer {
-        let service = try startService("com.apple.afc")
+        let service = try startService("com.apple.afc", tls: true)
         guard let device = service.device else {
             throw LockdownFailure(message: L("免 VPN 直连：AFC 句柄为空"))
         }
@@ -236,32 +241,27 @@ final class LockdownTransport {
         return afc
     }
 
-    /// Returns `(connection, keepAlive)` where `keepAlive` is the raw stream
-    /// pointer that must stay alive for the connection's lifetime (nil for the
-    /// plain-socket case).
+    /// ATC / installation_proxy over the classic service port.
+    ///
+    /// The service is always dialled in plain text. `lockdownd` may announce
+    /// `EnableServiceSSL`, but feeding a TLS `IdeviceHandle` into `adapter_recv`
+    /// is not supported by this build (the FFI has no raw stream read for TLS
+    /// connections), and doing so dereferences a wrong handle — that is what
+    /// crashed at the authorization step. Plain text is what the service ports
+    /// accept on the versions we target; if the device really insists on TLS the
+    /// first read simply stays empty and the caller reports it.
     func streamConnection(service name: String,
-                          log connectionLog: @escaping (String) -> Void) throws
-        -> (connection: AtcConnection, stream: OpaquePointer?) {
+                          log connectionLog: @escaping (String) -> Void) throws -> AtcConnection {
         let service = try startService(name)
-        if !service.usesTLS {
-            let socket = service.fd
-            var receive = timeval(tv_sec: 30, tv_usec: 0)
-            setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &receive,
-                       socklen_t(MemoryLayout<timeval>.size))
-            return (AtcConnection(socket: socket, log: connectionLog), nil)
+        if name == "com.apple.atc" { atcAnnouncedTLS = service.usesTLS }
+        if service.usesTLS {
+            connectionLog(String(format: LD("直连配对：服务 %@ 公布 TLS=是，本轮仍按明文连接"), name))
         }
-        guard let device = service.device else {
-            throw LockdownFailure(message: L("配对隧道句柄为空"))
-        }
-        var stream: OpaquePointer?
-        if let error = Self.take(idevice_to_stream(device, &stream), "\(name) 取流失败") {
-            throw LockdownFailure(message: error.message)
-        }
-        guard let stream else {
-            throw LockdownFailure(message: L("配对隧道句柄为空"))
-        }
-        markConsumed(service.name)
-        return (AtcConnection(adapterStream: stream, log: connectionLog), stream)
+        let socket = service.fd
+        var receive = timeval(tv_sec: 30, tv_usec: 0)
+        setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &receive,
+                   socklen_t(MemoryLayout<timeval>.size))
+        return AtcConnection(socket: socket, log: connectionLog)
     }
 
     private func markConsumed(_ name: String) {
@@ -306,6 +306,8 @@ final class DeviceTransport {
     private var streams: [OpaquePointer] = []
 
     var isLockdown: Bool { lockdown != nil }
+    /// `com.apple.atc` announced TLS on this device (plain text then stays silent).
+    var atcAnnouncedTLS: Bool { lockdown?.atcAnnouncedTLS ?? false }
     var isReady: Bool { lockdown != nil || (adapter != nil && handshake != nil) }
 
     func attach(lockdown: LockdownTransport, summary: String) {
@@ -343,9 +345,8 @@ final class DeviceTransport {
     func atcConnection(log: @escaping (String) -> Void) throws
         -> (connection: AtcConnection, rsdCheckinLabel: String?) {
         if let lockdown {
-            let result = try lockdown.streamConnection(service: "com.apple.atc", log: log)
-            if let stream = result.stream { streams.append(stream) }
-            return (result.connection, nil)
+            let connection = try lockdown.streamConnection(service: "com.apple.atc", log: log)
+            return (connection, nil)
         }
         guard let adapter, let handshake else {
             throw LockdownFailure(message: L("配对隧道句柄为空"))
@@ -368,10 +369,9 @@ final class DeviceTransport {
     func installationProxyConnection(log: @escaping (String) -> Void) throws
         -> (connection: AtcConnection, rsdCheckinLabel: String?) {
         if let lockdown {
-            let result = try lockdown.streamConnection(service: "com.apple.mobile.installation_proxy",
-                                                       log: log)
-            if let stream = result.stream { streams.append(stream) }
-            return (result.connection, nil)
+            let connection = try lockdown.streamConnection(service: "com.apple.mobile.installation_proxy",
+                                                           log: log)
+            return (connection, nil)
         }
         guard let adapter, let handshake else {
             throw LockdownFailure(message: L("配对隧道句柄为空"))
