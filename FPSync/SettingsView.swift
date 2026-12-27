@@ -54,7 +54,7 @@ struct SettingsView: View {
                 Text(L("清除后需要重新配对才能安装应用。"))
             }
             .task { sourceCredential = CredentialStore.load() }
-            .onChange(of: sourceCredential) { _, newValue in
+            .onChange(of: sourceCredential) { newValue in
                 let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
                 if trimmed.isEmpty {
                     CredentialStore.delete()
@@ -549,9 +549,9 @@ struct LogView: View {
     var body: some View {
         Group {
             if model.logLines.isEmpty {
-                ContentUnavailableView(L("暂无日志"),
-                                       systemImage: "text.page",
-                                       description: Text(L("开始一次安装后，这里会显示完整过程。")))
+                EmptyStateView(title: L("暂无日志"),
+                               systemImage: "text.page",
+                               description: L("开始一次安装后，这里会显示完整过程。"))
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -563,11 +563,11 @@ struct LogView: View {
                             .padding(16)
                             .id("log-end")
                     }
-                    .onChange(of: model.logLines.count) { _, _ in
+                    .onChange(of: model.logLines.count) { _ in
                         if reduceMotion {
                             proxy.scrollTo("log-end", anchor: .bottom)
                         } else {
-                            withAnimation(.smooth(duration: 0.2)) {
+                            withAnimation(.easeInOut(duration: 0.2)) {
                                 proxy.scrollTo("log-end", anchor: .bottom)
                             }
                         }
@@ -579,7 +579,7 @@ struct LogView: View {
         .navigationTitle(L("安装日志"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
                 Button {
                     model.copyLog()
                     copiedCount += 1
@@ -605,9 +605,9 @@ struct LogView: View {
             }
         }
         .onAppear { exportURL = model.exportLogFileURL() }
-        .onChange(of: model.logLines.count) { _, _ in
+        .onChange(of: model.logLines.count) { _ in
             exportURL = model.exportLogFileURL()
         }
-        .sensoryFeedback(.selection, trigger: copiedCount)
+        .hapticFeedback(.selection, trigger: copiedCount)
     }
 }

@@ -46,6 +46,7 @@ enum L10nDirect {
             "直连失败且配对文件无 RPPairing，不回退": "直連失敗且配對檔案無 RPPairing，不回退",
             "直连失败，回退到远程配对 / 内置回环": "直連失敗，回退到遠端配對 / 內建回環",
             "配对隧道与 RSD 握手已建立：%@": "配對隧道與 RSD 握手已建立：%@",
+            "设备端没有 CoreDeviceProxy 服务（iOS 16 及更早不提供），免 VPN 直连需要 iOS 17 及以上；请改用内置回环或 LocalDevVPN": "裝置端沒有 CoreDeviceProxy 服務（iOS 16 及更早不提供），免 VPN 直連需要 iOS 17 及以上；請改用內建回環或 LocalDevVPN",
             "开始上传：%d 字节 → %@": "開始上傳：%d 位元組 → %@",
         ],
         "en": [
@@ -91,6 +92,7 @@ enum L10nDirect {
             "直连失败且配对文件无 RPPairing，不回退": "Direct pairing failed and the file has no RPPairing; not falling back",
             "直连失败，回退到远程配对 / 内置回环": "Direct pairing failed; falling back to remote pairing / built-in loopback",
             "配对隧道与 RSD 握手已建立：%@": "Pairing tunnel and RSD handshake established: %@",
+            "设备端没有 CoreDeviceProxy 服务（iOS 16 及更早不提供），免 VPN 直连需要 iOS 17 及以上；请改用内置回环或 LocalDevVPN": "This device does not offer the CoreDeviceProxy service (iOS 16 and earlier do not have it); VPN-free direct mode needs iOS 17 or later. Use the built-in loopback or LocalDevVPN instead.",
             "开始上传：%d 字节 → %@": "Upload started: %d bytes → %@",
         ],
         "ja": [
@@ -136,6 +138,7 @@ enum L10nDirect {
             "直连失败且配对文件无 RPPairing，不回退": "直接接続に失敗し、ファイルに RPPairing がないためフォールバックしません",
             "直连失败，回退到远程配对 / 内置回环": "直接接続に失敗。リモートペアリング / 内蔵ループバックにフォールバックします",
             "配对隧道与 RSD 握手已建立：%@": "ペアリングトンネルと RSD ハンドシェイクを確立：%@",
+            "设备端没有 CoreDeviceProxy 服务（iOS 16 及更早不提供），免 VPN 直连需要 iOS 17 及以上；请改用内置回环或 LocalDevVPN": "この端末には CoreDeviceProxy サービスがありません（iOS 16 以前には存在しません）。VPN 不要の直結には iOS 17 以降が必要です。内蔵ループバックか LocalDevVPN を使ってください。",
             "开始上传：%d 字节 → %@": "アップロード開始：%d バイト → %@",
         ],
         "ko": [
@@ -181,6 +184,7 @@ enum L10nDirect {
             "直连失败且配对文件无 RPPairing，不回退": "직접 연결 실패 및 파일에 RPPairing 없음, 폴백하지 않음",
             "直连失败，回退到远程配对 / 内置回环": "직접 연결 실패, 원격 페어링 / 내장 루프백으로 폴백",
             "配对隧道与 RSD 握手已建立：%@": "페어링 터널 및 RSD 핸드셰이크 연결됨: %@",
+            "设备端没有 CoreDeviceProxy 服务（iOS 16 及更早不提供），免 VPN 直连需要 iOS 17 及以上；请改用内置回环或 LocalDevVPN": "이 기기에는 CoreDeviceProxy 서비스가 없습니다(iOS 16 이하에는 없음). VPN 없는 직접 연결은 iOS 17 이상이 필요합니다. 내장 루프백이나 LocalDevVPN을 사용하세요.",
             "开始上传：%d 字节 → %@": "업로드 시작: %d바이트 → %@",
         ],
         "es": [
@@ -226,6 +230,7 @@ enum L10nDirect {
             "直连失败且配对文件无 RPPairing，不回退": "Falló la conexión directa y el archivo no tiene RPPairing; no se hará fallback",
             "直连失败，回退到远程配对 / 内置回环": "Falló la conexión directa; usando emparejamiento remoto / loopback integrado",
             "配对隧道与 RSD 握手已建立：%@": "Túnel de emparejamiento y handshake RSD establecidos: %@",
+            "设备端没有 CoreDeviceProxy 服务（iOS 16 及更早不提供），免 VPN 直连需要 iOS 17 及以上；请改用内置回环或 LocalDevVPN": "Este dispositivo no ofrece el servicio CoreDeviceProxy (iOS 16 y anteriores no lo tienen); el modo directo sin VPN requiere iOS 17 o posterior. Usa el loopback integrado o LocalDevVPN.",
             "开始上传：%d 字节 → %@": "Subida iniciada: %d bytes → %@",
         ],
         "ar": [
@@ -271,6 +276,7 @@ enum L10nDirect {
             "直连失败且配对文件无 RPPairing，不回退": "فشل الاتصال المباشر ولا يوجد RPPairing في الملف؛ لن يتم الرجوع",
             "直连失败，回退到远程配对 / 内置回环": "فشل الاتصال المباشر؛ الرجوع إلى الاقتران عن بُعد / Loopback المدمج",
             "配对隧道与 RSD 握手已建立：%@": "تم إنشاء نفق الاقتران ومصافحة RSD: %@",
+            "设备端没有 CoreDeviceProxy 服务（iOS 16 及更早不提供），免 VPN 直连需要 iOS 17 及以上；请改用内置回环或 LocalDevVPN": "لا يوفّر هذا الجهاز خدمة CoreDeviceProxy (غير موجودة في iOS 16 وأقدم)؛ يتطلب الاتصال المباشر بدون VPN نظام iOS 17 أو أحدث. استخدم Loopback المدمج أو LocalDevVPN.",
             "开始上传：%d 字节 → %@": "بدأ الرفع: %d بايت → %@",
         ],
     ]

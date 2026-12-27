@@ -108,6 +108,7 @@ Each route fixes the server it syncs with and the target account it rebuilds to.
 
 ## Known Limitations
 
+- **Supported OS**: this build runs on iOS 16.4 and later (deployment target 16.4). The install flow depends on the device's RSD (`CoreDeviceProxy`), so on **iOS 16 you only get the UI, pairing and logs** and cannot install. VPN-free direct mode also needs iOS 17 or later.
 - Installation needs either a **remote pairing record** (wireless pairing or an imported remote pairing file) or a **classic lockdown / composite pairing record**. Lockdown records use the VPN-free direct route. Direct mode requires **Wi-Fi or a Personal Hotspot**; cellular only (`pdp_ip0`) does not work. Upstream ldprobe targets iOS 26.4 and later (upstream verified 26.4.2 / 27.0 / 27.0.1, plus 27.2 on an iPhone15,3), but this fork has not been verified on a device yet. On failure, a file containing RPPairing falls back to the loopback route automatically.
 - Encrypted IPAs are supported when `priv` opens with the **c1f2 credential** or the **source credential** entered in Settings and the SINF is compatible. Regular 3uTools packages are the former. SINF versions and structures differ between apps and are not verified individually. Originals without a matching source credential, decrypted packages, and packages with a special or unreadable SINF do not work.
 - Generation alone needs no pairing or device. However, installing a generated a775 package on a device still requires that device to have passed i4 authorization. Rebuilding the key is not enough.

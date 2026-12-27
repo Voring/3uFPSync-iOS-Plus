@@ -202,7 +202,7 @@ enum DirectTunnel {
                 throw error
             }
         } catch {
-            throw cleanupFailure(error)
+            throw cleanupFailure(explainCoreDeviceProxy(error))
         }
         guard let proxy else {
             throw cleanupFailure(DirectTunnelError(message: "CoreDeviceProxy 句柄为空"))
@@ -253,6 +253,15 @@ enum DirectTunnel {
         adapterOwned = false
         closeOpenFds()
         return DirectTunnelHandles(adapter: adapter, handshake: handshake, heartbeat: heartbeat)
+    }
+
+    /// `CoreDeviceProxy` arrived with iOS 17. On iOS 16 and earlier lockdownd
+    /// answers `InvalidService`, which on its own says nothing to the user, so
+    /// add a line that states what is missing and what to use instead.
+    private static func explainCoreDeviceProxy(_ error: Error) -> Error {
+        let text = error.localizedDescription
+        guard text.contains("InvalidService") else { return error }
+        return DirectTunnelError(message: LD("设备端没有 CoreDeviceProxy 服务（iOS 16 及更早不提供），免 VPN 直连需要 iOS 17 及以上；请改用内置回环或 LocalDevVPN"))
     }
 
     private static func take(_ error: UnsafeMutablePointer<IdeviceFfiError>?,
