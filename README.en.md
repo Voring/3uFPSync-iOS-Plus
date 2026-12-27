@@ -9,7 +9,7 @@
 > [!CAUTION]
 > **This project is developed through "vibe coding": asking generative AI to generate and modify code. The code and documentation include AI-generated content.**
 
-> On top of upstream ([soci-art/3uFPSync-iOS](https://github.com/soci-art/3uFPSync-iOS)), this fork adds **three authorization routes (3u / aid / i4)**, a **built-in a775 account with c1f2⇄a775 conversion**, **anonymization (removing iTunesMetadata)**, and **generating/exporting an anonymized package without installing**. It also bundles the i4 (a775) build of LocalDevVPN (source: [LiveContainer](https://livecontainer.github.io/docs/guides/install-localdevvpn)).
+> On top of upstream ([soci-art/3uFPSync-iOS](https://github.com/soci-art/3uFPSync-iOS)), this fork adds **three authorization routes (3u / aid / i4)**, a **built-in a775 account with c1f2⇄a775 conversion**, **VPN-free direct installation from a classic lockdown pairing file**, **anonymization (removing iTunesMetadata)**, and **generating/exporting an anonymized package without installing**. It also bundles the i4 (a775) build of LocalDevVPN (source: [LiveContainer](https://livecontainer.github.io/docs/guides/install-localdevvpn)).
 
 > The Japanese version is the original. This and the other non-Japanese versions were translated from the Japanese with generative AI.
 
@@ -19,6 +19,7 @@ An on-device installer for FairPlay-encrypted IPAs. Forked from [soci-art/3uFPSy
 
 - **Wireless pairing**: On iOS 27 you can pair the device with itself, and the pairing code appears in the app and the Dynamic Island. Importing a remote pairing file made on a computer also works.
 - **Built-in loopback**: The app has its own loopback tunnel. You can reach local services without installing external apps such as LocalDevVPN or StikDebug. You can also keep using an external loopback.
+- **VPN-free direct mode**: Import a classic lockdown (or composite, which also carries RPPairing) pairing file and install over Wi-Fi or a Personal Hotspot without LocalDevVPN or the built-in loopback. If direct mode fails and the file has RPPairing, the app falls back to the loopback route. The technique follows the public work of [zhosix/ldprobe](https://github.com/zhosix/ldprobe) (AGPL-3.0); this is an independent implementation and copies none of its source.
 - **Device authorization (aid / 3uTools / i4)**: Tap install or "Re-authorize" and the app runs AirFair sync through the selected service, writing the FairPlay authorization into this device's keybag. The default is aid. On an authorized device, adding another encrypted IPA of the same route skips online authorization automatically. If the authorization has expired, the app re-authorizes and retries on its own.
 - **One-tap LocalDevVPN install**: A processed LocalDevVPN is bundled. 3uTools uses the c1f2 build and i4 uses the a775 build. If it is already on the device, the install is skipped.
 - **Install encrypted IPAs**: Choose an encrypted IPA on the "Install" page and the app processes and installs it according to the route. Multiple selection, batch install, and remembering imported IPAs are supported.
@@ -66,10 +67,22 @@ The bundled c1f2 / a775 builds of LocalDevVPN have no `iTunesMetadata.plist` (no
 
 1. Open 3uFPSync-iOS and pair under "Settings" (wireless pairing is easy on iOS 27).
 2. Under "Settings → Authorization Service", choose a route (aid / 3uTools / i4). To handle another account's original, enter its credential under "Settings → Source Credential".
-3. On the Install page, turn on "Built-in Loopback". If you already use an external loopback app, that is fine too.
+3. On the Install page, turn on "Built-in Loopback". If you already use an external loopback app, that is fine too. With a classic lockdown / composite file and Wi-Fi or a Personal Hotspot, direct mode takes priority and the loopback can stay off.
 4. To install LocalDevVPN, tap "Install LocalDevVPN". For another encrypted IPA, tap "Choose IPA File", select it in the list, and tap "Install IPA". Multiple IPAs install one after another.
 5. To get only the output without installing, select the IPA, turn on "Generate only", and tap "Generate and export" to choose a destination (no pairing needed).
 6. Progress is shown per stage. On failure the reason is displayed, and the log is under "Settings → Install Log".
+
+## VPN-free Direct Mode (importing a classic lockdown file)
+
+To install without turning on LocalDevVPN or the built-in loopback, use a classic lockdown pairing file.
+
+1. In the pairing card under "Settings", tap "Import Pairing File" and pick the classic lockdown file (or a composite file holding both lockdown and RPPairing) made on a computer.
+2. Connect the device to **Wi-Fi or a Personal Hotspot**. Cellular alone cannot use direct mode.
+3. Once the "VPN-free" chip on the Install page reads **Ready**, tap "Install IPA" directly. No loopback is needed.
+
+If direct mode fails and the file contains RPPairing, the app falls back to the loopback route automatically (turn on the built-in loopback or LocalDevVPN for that). With a lockdown-only file, a direct failure is reported as an error.
+
+See [`docs/DIRECT_PAIRING.md`](docs/DIRECT_PAIRING.md) for the implementation details.
 
 ## About the Authorization Service
 
@@ -95,7 +108,7 @@ Each route fixes the server it syncs with and the target account it rebuilds to.
 
 ## Known Limitations
 
-- Installation needs a **remote pairing record** (wireless pairing or an imported remote pairing file). A traditional lockdown pairing can read information but cannot install.
+- Installation needs either a **remote pairing record** (wireless pairing or an imported remote pairing file) or a **classic lockdown / composite pairing record**. Lockdown records use the VPN-free direct route. Direct mode requires **Wi-Fi or a Personal Hotspot**; cellular only (`pdp_ip0`) does not work. Upstream ldprobe targets iOS 26.4 and later (upstream verified 26.4.2 / 27.0 / 27.0.1, plus 27.2 on an iPhone15,3), but this fork has not been verified on a device yet. On failure, a file containing RPPairing falls back to the loopback route automatically.
 - Encrypted IPAs are supported when `priv` opens with the **c1f2 credential** or the **source credential** entered in Settings and the SINF is compatible. Regular 3uTools packages are the former. SINF versions and structures differ between apps and are not verified individually. Originals without a matching source credential, decrypted packages, and packages with a special or unreadable SINF do not work.
 - Generation alone needs no pairing or device. However, installing a generated a775 package on a device still requires that device to have passed i4 authorization. Rebuilding the key is not enough.
 - The first time the built-in loopback is turned on, allow the VPN configuration in the system prompt.
@@ -117,12 +130,14 @@ The built-in loopback needs `com.apple.developer.networking.networkextension` (p
 - **Two-step install**: both syncing the account into the device keybag (server authorization) and personalizing the IPA to that account are required. Even after rebuilding locally to a775, the install fails unless the device has passed i4 authorization.
 - **SINF structure**: only `.sinf` is tied to the account. The `.supf` files do not depend on it and are shared by c1f2 and a775. Re-personalization rebuilds only the selector / name and `priv` (`priv` is AES-128-CBC, `K_aes = credential XOR 0x30`, IV = `MD5(name + iviv)`); clear data such as the work key is preserved.
 - **About a775**: a775 is a shared account key, not a personal one, of the same kind as c1f2 (a public value). This fork bundles it (`SINFProcessor.Target.a775` in `FPSync/IPA/SINF.swift`). It was obtained by adapting `credential-retrieval` from `fairplay-decrypt` to run over Wi‑Fi SSH against a device, and confirmed by decrypting a known sample's `priv` into `clear` (which begins with the magic `itun`).
+- **VPN-free direct mode**: connects to the device's own 62078 with the classic lockdown record, keeps answering `com.apple.mobile.heartbeat`, and brings up RSD through `CoreDeviceProxy`. The socket uses `AF_INET6` + `IPV6_V6ONLY=0` + `IPV6_BOUND_IF(lo0)` towards `::ffff:<en*/bridge* IPv4>`. See [`docs/DIRECT_PAIRING.md`](docs/DIRECT_PAIRING.md).
 
 ## Layout
 
 - `FPSync/`: install flow and UI
 - `FPSync/IPA/`: SINF rewriting and ZIP rebuilding inside the IPA (`SINFProcessor.Target` defines c1f2 and a775)
-- `Shared/`: protocol and shared models, `L10n.swift` (localization; unsupported languages fall back to English)
+- `FPSync/DirectLockdownTransport.swift`, `FPSync/DirectTunnel.swift`: VPN-free direct mode (lockdown → heartbeat → CoreDeviceProxy → RSD)
+- `Shared/`: protocol and shared models, `L10n.swift` / `L10nDirect.swift` (localization; unsupported languages fall back to English)
 - `FPSyncTunnel/`: built-in loopback extension
 - `FPSyncWidgets/`: Dynamic Island extension for the wireless pairing PIN
 - `Tests/ProtocolTests/`, `Tests/IPATests/`: tests for the protocol and IPA processing
@@ -134,6 +149,7 @@ GitHub Actions is pinned to Xcode 27. It runs the protocol tests and IPA tests w
 
 ## Credits and Tools
 
+- VPN-free direct pairing technique: [zhosix/ldprobe](https://github.com/zhosix/ldprobe) (AGPL-3.0); this project is an independent implementation and copies none of its source.
 - Underlying device communication: the FFI from [jkcoxson/idevice](https://github.com/jkcoxson/idevice) (MIT)
 - SINF format reference: [EthanArbuckle/fairplay-decrypt](https://github.com/EthanArbuckle/fairplay-decrypt), [vnc0/fairplay-scinfo](https://github.com/vnc0/fairplay-scinfo)
 - Account credential extraction: [londek/ipadecrypt](https://github.com/londek/ipadecrypt), EthanArbuckle/fairplay-decrypt (`credential-retrieval`)

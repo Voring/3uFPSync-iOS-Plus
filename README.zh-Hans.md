@@ -9,7 +9,7 @@
 > [!CAUTION]
 > **本项目通过「vibe coding」（让生成式 AI 生成和修改代码）开发，代码和文档包含 AI 生成的内容。**
 
-> 本分支在上游（[soci-art/3uFPSync-iOS](https://github.com/soci-art/3uFPSync-iOS)）基础上，增加了 **3u / aid / i4 三条授权通道**、**内置 a775 口座与 c1f2⇄a775 互转**、**匿名化（移除 iTunesMetadata）**，以及**不安装直接生成并导出匿名包**的功能，并内置了 i4（a775）版 LocalDevVPN（出典 [LiveContainer](https://livecontainer.github.io/docs/guides/install-localdevvpn)）。
+> 本分支在上游（[soci-art/3uFPSync-iOS](https://github.com/soci-art/3uFPSync-iOS)）基础上，增加了 **3u / aid / i4 三条授权通道**、**内置 a775 口座与 c1f2⇄a775 互转**、**免 VPN 直连（导入 classic lockdown 即可不开 LocalDevVPN 安装）**、**匿名化（移除 iTunesMetadata）**，以及**不安装直接生成并导出匿名包**的功能，并内置了 i4（a775）版 LocalDevVPN（出典 [LiveContainer](https://livecontainer.github.io/docs/guides/install-localdevvpn)）。
 
 > 日本語版为原文。本文及其他非日文版本均由日本語版经生成式 AI 翻译而来。
 
@@ -19,6 +19,7 @@
 
 - **无线配对**：iOS 27 上可以直接在手机里和自己配对，配对码会显示在 App 和灵动岛；也可以导入电脑生成的远程配对文件。
 - **内置回环**：App 自带一个回环隧道，不装 LocalDevVPN、StikDebug 这些外部 App 也能连上本机服务；也可以继续用外部回环。
+- **免 VPN 直连**：导入 classic lockdown（或同时含 lockdown 与 RPPairing 的复合）配对文件后，不开 LocalDevVPN、不开内置回环，直接通过 Wi-Fi 或个人热点安装。直连失败且文件里含 RPPairing 时会自动回退到回环路线。思路参考 [zhosix/ldprobe](https://github.com/zhosix/ldprobe)（AGPL-3.0），本项目为独立实现，未复制其源码。
 - **设备授权（aid / 3uTools / i4）**：点一下安装或「重新授权」，App 会用所选的授权服务完成 AirFair 同步，把 FairPlay 授权写进这台手机的 keybag。默认是 aid。设备授权过后，再安装同一通道的加密 IPA 会自动跳过在线授权；授权失效时会自动重新授权并重试。
 - **一键安装 LocalDevVPN**：App 内置了处理好的 LocalDevVPN。3uTools 用 c1f2 版，i4 用 a775 版。手机上已有时会自动跳过。
 - **安装加密 IPA**：在「安装」页选择加密 IPA，App 会按通道处理并安装。支持一次选多个、批量安装、记住已导入的 IPA。
@@ -66,10 +67,22 @@
 
 1. 打开 3uFPSync-iOS，在「设置」里完成配对（iOS 27 推荐无线配对）。
 2. 在「设置 → 授权服务」选择通道（aid / 3uTools / i4）。要处理其他账号的原包时，在「设置 → 源凭证」填入凭证。
-3. 在安装页打开「内置回环」。如果已经在用外部回环 App，直接用也可以。
+3. 在安装页打开「内置回环」。如果已经在用外部回环 App，直接用也可以。导入 classic lockdown / 复合文件并连上 Wi-Fi 或个人热点时，会优先走免 VPN 直连，回环可以不开。
 4. 要装 LocalDevVPN 就点「安装 LocalDevVPN」；要装别的加密 IPA 就点「选择 IPA 文件」，在列表里选中后点「安装 IPA」。多个会依次安装。
 5. 只想取出成品而不安装时，选中 IPA 打开「仅生成」，再点「生成并导出」选择保存位置（无需配对）。
 6. 安装过程按阶段显示进度；失败时显示原因，日志在「设置 → 安装日志」。
+
+## 免 VPN 直连（导入 classic lockdown）
+
+不想开 LocalDevVPN 或内置回环时，用 classic lockdown 配对文件就能直接安装。
+
+1. 在「设置」的配对栏点「导入配对文件」，选择电脑生成的 classic lockdown（或同时含 lockdown 与 RPPairing 的复合）文件。
+2. 手机连上 **Wi-Fi 或个人热点**。仅用蜂窝数据无法直连。
+3. 安装页的「免 VPN」标签变成 **就绪** 后，直接点「安装 IPA」即可，不需要开回环。
+
+直连失败时，如果配对文件里含 RPPairing，会自动回退到回环路线（这时请打开内置回环或 LocalDevVPN）；只有 lockdown 的文件直连失败则直接报错。
+
+实现细节见 [`docs/DIRECT_PAIRING.md`](docs/DIRECT_PAIRING.md)。
 
 ## 关于授权服务
 
@@ -95,7 +108,7 @@
 
 ## 已知限制
 
-- 安装需要**远程配对记录**（无线配对或导入远程配对文件）。传统 lockdown 配对只能读信息，不能完成安装。
+- 安装需要**远程配对记录**（无线配对或导入远程配对文件），或者**classic lockdown / 复合配对记录**。lockdown 记录走免 VPN 直连路线。直连必须连 **Wi-Fi 或个人热点**，仅用蜂窝数据（`pdp_ip0`）不行。上游 ldprobe 的适用范围是 iOS 26.4 及以上（上游实测 26.4.2 / 27.0 / 27.0.1，以及 27.2 的 iPhone15,3），本分支尚未在真机验证。失败时若文件含 RPPairing，会自动回退到回环路线。
 - 支持 `priv` 能用 **c1f2 凭证**或**设置里填入的源凭证**解开、且 SINF 兼容的加密 IPA。3uTools 的常规包属于前者。不同 App 的 SINF 版本／结构可能不同，未逐个验证。没有对应源凭证的原包、已解密包、SINF 特殊或解不开的包不行。
 - 仅生成时不需要配对或设备。但要把生成的 a775 包装进实机，仍需该设备已通过 i4 授权。只重包钥匙还不够。
 - 内置回环第一次打开时，要在系统弹窗里允许 VPN 配置。
@@ -117,12 +130,14 @@ CI 构建的是**未签名** IPA。重新签名时必须注入：
 - **两段式安装**：既要把口座同步进设备 keybag（服务器授权），又要把 IPA 个性化到该口座，两者缺一不可。即使在本地重包成 a775，设备没通过 i4 授权也会安装失败。
 - **SINF 结构**：只有 `.sinf` 与口座绑定。`.supf` 系不依赖口座，c1f2 / a775 通用。重新个性化只重建 selector / name 与 `priv`（`priv` 为 AES-128-CBC，`K_aes = credential XOR 0x30`，IV = `MD5(name + iviv)`），work key 等 clear 保持不变。
 - **关于 a775**：a775 是共享的口座钥匙，不是某个人的，与 c1f2（公开值）同类。本分支将其内置（`FPSync/IPA/SINF.swift` 的 `SINFProcessor.Target.a775`）。它是把 `fairplay-decrypt` 的 `credential-retrieval` 改为经 Wi‑Fi SSH 从实机取出得到的，并通过将已知样本的 `priv` 解密为 `clear`（开头魔数 `itun`）来确认。
+- **免 VPN 直连**：用 classic lockdown 记录连本机 62078，应答 `com.apple.mobile.heartbeat` 的同时用 `CoreDeviceProxy` 建立 RSD。socket 为 `AF_INET6` + `IPV6_V6ONLY=0` + `IPV6_BOUND_IF(lo0)`，目标地址是 `::ffff:<en*/bridge* 的 IPv4>`。细节见 [`docs/DIRECT_PAIRING.md`](docs/DIRECT_PAIRING.md)。
 
 ## 目录
 
 - `FPSync/`：安装流程与界面
 - `FPSync/IPA/`：IPA 里的 SINF 改写与 ZIP 重写（`SINFProcessor.Target` 定义了 c1f2 / a775）
-- `Shared/`：协议与共享模型、`L10n.swift`（多语言，不支持的语言回退到英语）
+- `FPSync/DirectLockdownTransport.swift`、`FPSync/DirectTunnel.swift`：免 VPN 直连（lockdown → heartbeat → CoreDeviceProxy → RSD）
+- `Shared/`：协议与共享模型、`L10n.swift` / `L10nDirect.swift`（多语言，不支持的语言回退到英语）
 - `FPSyncTunnel/`：内置回环扩展
 - `FPSyncWidgets/`：无线配对 PIN 的灵动岛扩展
 - `Tests/ProtocolTests/`、`Tests/IPATests/`：协议与 IPA 处理的测试
@@ -134,6 +149,7 @@ GitHub Actions 固定使用 Xcode 27，先用 `swiftc` 跑协议测试和 IPA �
 
 ## 致谢与使用工具
 
+- 免 VPN 直连思路：[zhosix/ldprobe](https://github.com/zhosix/ldprobe)（AGPL-3.0），本项目为独立实现，未复制其源码。
 - 底层设备通信：[jkcoxson/idevice](https://github.com/jkcoxson/idevice) 的 FFI（MIT）
 - SINF 格式参考：[EthanArbuckle/fairplay-decrypt](https://github.com/EthanArbuckle/fairplay-decrypt)、[vnc0/fairplay-scinfo](https://github.com/vnc0/fairplay-scinfo)
 - 口座凭证取出：[londek/ipadecrypt](https://github.com/londek/ipadecrypt)、EthanArbuckle/fairplay-decrypt（`credential-retrieval`）

@@ -9,7 +9,7 @@
 > [!CAUTION]
 > **このプロジェクトは、生成AIにコードの生成・修正を依頼する「バイブコーディング」で開発しています。コードと文書にはAIが生成した内容が含まれます。**
 
-> 本フォークは上流（[soci-art/3uFPSync-iOS](https://github.com/soci-art/3uFPSync-iOS)）に、**3u / aid / i4 の 3 経路**、**a775 口座の内蔵と c1f2⇄a775 変換**、**匿名化（iTunesMetadata の除去）**、**インストールせずに匿名パッケージを生成・書き出す機能**を加えたものです。i4（a775）版 LocalDevVPN も同梱します（出典 [LiveContainer](https://livecontainer.github.io/docs/guides/install-localdevvpn)）。
+> 本フォークは上流（[soci-art/3uFPSync-iOS](https://github.com/soci-art/3uFPSync-iOS)）に、**3u / aid / i4 の 3 経路**、**a775 口座の内蔵と c1f2⇄a775 変換**、**VPN 不要の直結（classic lockdown の取り込みで LocalDevVPN なしにインストール）**、**匿名化（iTunesMetadata の除去）**、**インストールせずに匿名パッケージを生成・書き出す機能**を加えたものです。i4（a775）版 LocalDevVPN も同梱します（出典 [LiveContainer](https://livecontainer.github.io/docs/guides/install-localdevvpn)）。
 
 > この日本語版が原文です。ほかの言語版は日本語版を元に生成AIで翻訳したものです。
 
@@ -19,6 +19,7 @@
 
 - **無線配対**：iOS 27 では端末だけで自分と配対でき、配対コードは App と Dynamic Island に出ます。PC で作ったリモート配対ファイルの取り込みにも対応します。
 - **内蔵ループバック**：App 自身がループバックトンネルを持ちます。LocalDevVPN や StikDebug などの外部 App を入れなくても本機サービスへ接続できます。外部ループバックをそのまま使うこともできます。
+- **VPN 不要の直結**：classic lockdown（または lockdown と RPPairing を含む複合）ペアリングファイルを取り込むと、LocalDevVPN も内蔵ループバックも開かずに Wi-Fi か個人ホットスポット経由でインストールします。直結に失敗し、ファイルに RPPairing が含まれていれば自動でループバック経路に回ります。手法は [zhosix/ldprobe](https://github.com/zhosix/ldprobe)（AGPL-3.0）の公開技術を参考にした独立実装で、コードは流用していません。
 - **端末の認証（aid / 3uTools / i4）**：インストールや「再認証」を押すと、選んだ認証サービスで AirFair 同期を行います。これで FairPlay 認証がこの端末の keybag に書き込まれます。既定は aid です。認証済みの端末では、同じ経路の暗号化 IPA を追加で入れるとき、オンライン認証を自動でスキップします。認証が失効していれば自動で再認証して再試行します。
 - **LocalDevVPN をワンタップで導入**：処理済みの LocalDevVPN を同梱します。3uTools では c1f2 版、i4 では a775 版を使います。端末にすでにあるときはスキップします。
 - **暗号化 IPA のインストール**：「インストール」画面で暗号化 IPA を選ぶと、経路に合わせて処理して入れます。複数選択・一括インストール・取り込み済み IPA の記憶に対応します。
@@ -66,10 +67,22 @@
 
 1. 3uFPSync-iOS を開き、「設定」で配対します（iOS 27 は無線配対が簡単です）。
 2. 「設定 → 認証サービス」で経路（aid / 3uTools / i4）を選びます。他口座の原本を扱うときは「設定 → 源凭証」に資格情報を入れます。
-3. インストール画面で「内蔵ループバック」を入れます。外部ループバック App を使っているなら、そのままでもかまいません。
+3. インストール画面で「内蔵ループバック」を入れます。外部ループバック App を使っているなら、そのままでもかまいません。classic lockdown / 複合ファイルを取り込んで Wi-Fi か個人ホットスポットにつないでいる場合、直結が優先されるのでループバックは不要です。
 4. LocalDevVPN を入れるなら「LocalDevVPN をインストール」。別の暗号化 IPA は「IPA ファイルを選択」で選び、一覧で選んで「IPA をインストール」。複数は順に入ります。
 5. インストールせず成果物だけ欲しいときは、IPA を選んで「生成のみ」を有効にし、「生成して書き出す」で保存先を選びます（配対は不要です）。
 6. 進捗は段階ごとに出ます。失敗したときは原因を表示し、ログは「設定 → インストールログ」で見られます。
+
+## VPN 不要の直結（classic lockdown の取り込み）
+
+LocalDevVPN や内蔵ループバックを開かずにインストールしたいときは、classic lockdown のペアリングファイルを使ってください。
+
+1. 「設定」のペアリング欄で「ペアリングファイルをインポート」を選び、PC で作った classic lockdown（または lockdown と RPPairing を含む複合）ファイルを取り込みます。
+2. 端末を **Wi-Fi か個人ホットスポット**につなぎます。セルラーだけでは直結できません。
+3. インストール画面の「免 VPN」チップが **就緒** になったら、そのまま「IPA をインストール」を押せます。ループバックは不要です。
+
+直結に失敗したとき、ファイルに RPPairing が含まれていれば自動でループバック経路に回ります（内蔵ループバックか LocalDevVPN を有効にしてください）。RPPairing を含まない lockdown のみのファイルでは、直結の失敗がそのままエラーになります。
+
+実装の詳細は [`docs/DIRECT_PAIRING.md`](docs/DIRECT_PAIRING.md) を参照してください。
 
 ## 認証サービスについて
 
@@ -95,7 +108,7 @@
 
 ## 既知の制限
 
-- インストールには**リモート配対記録**（無線配対、またはリモート配対ファイルの取り込み）が要ります。従来の lockdown 配対では、情報は読めてもインストールはできません。
+- インストールには**リモート配対記録**（無線配対、またはリモート配対ファイルの取り込み）か、**classic lockdown / 複合ペアリング記録**が要ります。lockdown 記録は VPN 不要の直結経路で使います。直結は **Wi-Fi か個人ホットスポット**が必須で、セルラーだけ（`pdp_ip0`）では使えません。上流 ldprobe の対象は iOS 26.4 以降（上流は 26.4.2 / 27.0 / 27.0.1 と 27.2 の iPhone15,3 で実測）ですが、本フォークでは実機検証していません。失敗したときは RPPairing があればループバック経路に自動で回ります。
 - `priv` が **c1f2 資格情報**または**設定に入れた源凭証**で解け、SINF が互換な暗号化 IPA に対応します。3uTools の通常パッケージは前者です。App ごとに SINF の版や構造が違い得るため、個別には検証していません。源凭証のない原本、復号済みパッケージ、SINF が特殊で解けないパッケージは入りません。
 - 生成だけなら配対や端末は要りません。ただし、生成した a775 パッケージを実機へ入れるには、その端末が i4 認証に通っている必要があります。鍵を作り直すだけでは足りません。
 - 内蔵ループバックを初めて開くときは、システムの VPN 構成を許可します。
@@ -117,12 +130,14 @@ CI がビルドするのは**未署名** IPA です。再署名のときは次�
 - **2 段階のインストール**：端末の keybag へ口座を同期（サーバ認証）することと、IPA をその口座へ個性化することの両方が要ります。a775 へローカルで作り直しても、端末が i4 認証に通っていなければインストールは失敗します。
 - **SINF の構造**：口座に紐づくのは `.sinf` だけです。`.supf` 系は口座に依存せず、c1f2 / a775 で共通です。再個性化では selector / name と `priv` だけを作り直します（`priv` は AES-128-CBC、`K_aes = credential XOR 0x30`、IV = `MD5(name + iviv)`）。work key などの clear は保ちます。
 - **a775 について**：a775 は特定個人ではなく共有の口座鍵で、c1f2（公開値）と同じ種類のものです。本フォークはこれを内蔵します（`FPSync/IPA/SINF.swift` の `SINFProcessor.Target.a775`）。取得は `fairplay-decrypt` の `credential-retrieval` を Wi‑Fi SSH 対応にして実機から行いました。既知サンプルの `priv` が `clear`（先頭マジック `itun`）へ復号できることで確かめています。
+- **VPN 不要の直結**：classic lockdown 記録で本機の 62078 に接続し、`com.apple.mobile.heartbeat` に応答したまま `CoreDeviceProxy` で RSD を張ります。ソケットは `AF_INET6` + `IPV6_V6ONLY=0` + `IPV6_BOUND_IF(lo0)` で `::ffff:<en*/bridge* の IPv4>` 宛に接続します。詳細は [`docs/DIRECT_PAIRING.md`](docs/DIRECT_PAIRING.md)。
 
 ## ディレクトリ
 
 - `FPSync/`：インストール処理と画面
 - `FPSync/IPA/`：IPA 内の SINF 書き換えと ZIP 再構成（`SINFProcessor.Target` に c1f2 / a775 を定義）
-- `Shared/`：プロトコルと共有モデル、`L10n.swift`（多言語、対応外は英語）
+- `FPSync/DirectLockdownTransport.swift`・`FPSync/DirectTunnel.swift`：VPN 不要の直結（lockdown → heartbeat → CoreDeviceProxy → RSD）
+- `Shared/`：プロトコルと共有モデル、`L10n.swift` / `L10nDirect.swift`（多言語、対応外は英語）
 - `FPSyncTunnel/`：内蔵ループバック拡張
 - `FPSyncWidgets/`：無線配対 PIN の Dynamic Island 拡張
 - `Tests/ProtocolTests/`・`Tests/IPATests/`：プロトコルと IPA 処理のテスト
@@ -134,6 +149,7 @@ GitHub Actions が Xcode 27 固定で動きます。まずプロトコルテス�
 
 ## 謝辞・使用ツール
 
+- VPN 不要の直結の手法：[zhosix/ldprobe](https://github.com/zhosix/ldprobe)（AGPL-3.0）。本プロジェクトは独立実装で、ソースは流用していません。
 - 下層のデバイス通信：[jkcoxson/idevice](https://github.com/jkcoxson/idevice) の FFI（MIT）
 - SINF 形式の参考：[EthanArbuckle/fairplay-decrypt](https://github.com/EthanArbuckle/fairplay-decrypt)、[vnc0/fairplay-scinfo](https://github.com/vnc0/fairplay-scinfo)
 - 口座資格情報の取り出し：[londek/ipadecrypt](https://github.com/londek/ipadecrypt)、EthanArbuckle/fairplay-decrypt（`credential-retrieval`）

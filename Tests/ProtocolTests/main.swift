@@ -317,6 +317,17 @@ let lockdownRecord = Dictionary(uniqueKeysWithValues: lockdownKeys.map { ($0, "x
 let lockdownData = try! PropertyListSerialization.data(fromPropertyList: lockdownRecord,
                                                       format: .binary, options: 0)
 expect(PairingRecord.detectKind(data: lockdownData) == .lockdown, "lockdown record detected")
+
+let compositeRecord = rpRecord.merging(lockdownRecord) { _, new in new }
+let compositeData = try! PropertyListSerialization.data(fromPropertyList: compositeRecord,
+                                                        format: .binary, options: 0)
+expect(PairingRecord.detectKind(data: compositeData) == .composite, "composite record detected")
+expect(PairingKind.composite.hasLockdown && PairingKind.composite.hasRPPairing,
+       "composite has both halves")
+expect(PairingKind.lockdown.hasLockdown && !PairingKind.lockdown.hasRPPairing,
+       "lockdown only")
+expect(PairingKind.rppairing.hasRPPairing && !PairingKind.rppairing.hasLockdown,
+       "rppairing only")
 expect(PairingRecord.detectKind(data: Data("not a plist".utf8)) == nil, "garbage rejected")
 
 // MARK: - aid protocol

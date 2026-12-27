@@ -66,9 +66,6 @@ struct InstallView: View {
                     if !model.hasPairing && !model.isInstalling {
                         pairingGuidancePanel
                     }
-                    if model.requiresRemotePairing && !model.isInstalling {
-                        legacyPairingPanel
-                    }
                     contentAfterStatus
                     footerNote
                 }
@@ -159,13 +156,20 @@ struct InstallView: View {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) {
                         pairingChip
+                        directChip
                         loopbackChip
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         pairingChip
+                        directChip
                         loopbackChip
                     }
                 }
+
+                Text(model.directGuidance)
+                    .font(.rowCaption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Divider()
 
@@ -233,6 +237,12 @@ struct InstallView: View {
                    tint: model.hasPairing ? Theme.accent : Color.secondary)
     }
 
+    private var directChip: some View {
+        StatusChip(text: model.directStatusText,
+                   symbol: model.isDirectReady ? "wifi" : "wifi.slash",
+                   tint: model.isDirectReady ? Theme.accent : Color.secondary)
+    }
+
     /// Tunnel status is detected by probing the peer port, so it reflects
     /// built-in loopback, LocalDevVPN or any other external loopback alike.
     private var loopbackChip: some View {
@@ -242,6 +252,9 @@ struct InstallView: View {
     }
 
     private var loopbackGuidance: String {
+        if model.isDirectReady {
+            return LD("免 VPN 直连已就绪，通常不需要开启内置回环；需要回环路线时再打开。")
+        }
         let lb = model.loopback
         guard lb.isAvailable else {
             return L("此构建没有内置回环扩展，请使用 LocalDevVPN 等外部回环。")
@@ -257,18 +270,6 @@ struct InstallView: View {
             NoticePanel(symbol: "key",
                         title: L("尚未配对"),
                         message: L("安装前需要配对记录。前往“设置”完成无线配对（iOS 27），或导入配对文件。"),
-                        tint: Theme.warning)
-            SecondaryActionButton(title: L("前往设置"), systemImage: "gearshape") {
-                selectedTab = .settings
-            }
-        }
-    }
-
-    private var legacyPairingPanel: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            NoticePanel(symbol: "key",
-                        title: L("当前是传统配对"),
-                        message: L("完整安装流程需要远程配对记录（无线配对或远程配对文件），请在“设置”里重新配对。"),
                         tint: Theme.warning)
             SecondaryActionButton(title: L("前往设置"), systemImage: "gearshape") {
                 selectedTab = .settings
