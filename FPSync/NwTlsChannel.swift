@@ -19,7 +19,7 @@ final class NwTlsChannel {
                         log: @escaping (String) -> Void) throws -> NwTlsChannel {
         let identity = try TlsSocket.clientIdentity(pairingData: pairingData, log: log)
         guard let secIdentity = sec_identity_create(identity) else {
-            throw LockdownFailure(message: L("无法组合主机证书与私钥"))
+            throw LockdownFailure(message: LD("无法组合主机证书与私钥"))
         }
         let tlsOptions = NWProtocolTLS.Options()
         let security = tlsOptions.securityProtocolOptions
@@ -30,7 +30,7 @@ final class NwTlsChannel {
             { _, _, complete in complete(true) },
             DispatchQueue(label: "com.voring.fpsync.nwtls.verify"))
         guard let nwPort = NWEndpoint.Port(rawValue: port) else {
-            throw LockdownFailure(message: L("服务端口无效：\(port)"))
+            throw LockdownFailure(message: LD("服务端口无效：\(port)"))
         }
         let parameters = NWParameters(tls: tlsOptions, tcp: NWProtocolTCP.Options())
         let connection = NWConnection(host: NWEndpoint.Host(host),
@@ -72,7 +72,7 @@ final class NwTlsChannel {
                 lock.lock()
                 if !settled {
                     settled = true
-                    failure = failure ?? "cancelled"
+                    failure = failure ?? LD("已取消")
                     semaphore.signal()
                 }
                 lock.unlock()
@@ -83,7 +83,7 @@ final class NwTlsChannel {
         connection.start(queue: queue)
         if semaphore.wait(timeout: .now() + 15) == .timedOut {
             connection.cancel()
-            throw LockdownFailure(message: String(format: L("TLS 握手失败：%@"), L("超时")))
+            throw LockdownFailure(message: String(format: L("TLS 握手失败：%@"), LD("超时")))
         }
         lock.lock()
         let detail = failure
@@ -108,7 +108,7 @@ final class NwTlsChannel {
             } else if let error {
                 failure = "\(error)"
             } else if isComplete {
-                failure = L("对端关闭连接")
+                failure = LD("对端关闭连接")
             }
             lock.unlock()
             semaphore.signal()
@@ -141,7 +141,7 @@ final class NwTlsChannel {
             semaphore.signal()
         })
         if semaphore.wait(timeout: .now() + 30) == .timedOut {
-            return L("TLS 发送超时")
+            return LD("TLS 发送超时")
         }
         lock.lock()
         defer { lock.unlock() }
