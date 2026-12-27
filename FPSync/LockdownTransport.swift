@@ -206,21 +206,26 @@ final class LockdownTransport {
                                                   name, Int(port)))
         }
 
+        // Only AFC needs an `IdeviceHandle` (its client reads through it). The
+        // stream services are read from the socket itself, either as plain text
+        // or through our own client TLS, so no handle is created for them.
         var device: OpaquePointer?
-        let label = "3uFPSync"
-        let fdError: UnsafeMutablePointer<IdeviceFfiError>? = label.withCString { text in
-            idevice_from_fd(fd, text, &device)
-        }
-        if let error = Self.take(fdError, "idevice_from_fd(\(name)) 失败") {
-            shutdown(fd, SHUT_RDWR)
-            throw LockdownFailure(message: error.message)
-        }
-        if tls, usesTLS, let device,
-           let error = Self.take(idevice_start_session(device, pairRecord, false),
-                            "\(name) TLS 会话失败") {
-            idevice_free(device)
-            shutdown(fd, SHUT_RDWR)
-            throw LockdownFailure(message: error.message)
+        if tls {
+            let label = "3uFPSync"
+            let fdError: UnsafeMutablePointer<IdeviceFfiError>? = label.withCString { text in
+                idevice_from_fd(fd, text, &device)
+            }
+            if let error = Self.take(fdError, "idevice_from_fd(\(name)) 失败") {
+                shutdown(fd, SHUT_RDWR)
+                throw LockdownFailure(message: error.message)
+            }
+            if usesTLS, let device,
+               let error = Self.take(idevice_start_session(device, pairRecord, false),
+                                "\(name) TLS 会话失败") {
+                idevice_free(device)
+                shutdown(fd, SHUT_RDWR)
+                throw LockdownFailure(message: error.message)
+            }
         }
 
         let service = LockdownService(name: name, port: port, usesTLS: usesTLS, fd: fd, device: device)
@@ -247,20 +252,14 @@ final class LockdownTransport {
 
     /// ATC / installation_proxy over the classic service port.
     ///
-    /// The service is always dialled in plain text. `lockdownd` may announce
-    /// `EnableServiceSSL`, but feeding a TLS `IdeviceHandle` into `adapter_recv`
-    /// is not supported by this build (the FFI has no raw stream read for TLS
-    /// connections), and doing so dereferences a wrong handle — that is what
-    /// crashed at the authorization step. Plain text is what the service ports
-    /// accept on the versions we target; if the device really insists on TLS the
-    /// first read simply stays empty and the caller reports it.
+    /// Plain services are read from the socket directly. Services that announce
+    /// `EnableServiceSSL` (ATC does on iOS 16) are wrapped in a client TLS
+    /// session on *that same socket* — the service ticket is bound to the
+    /// connection, so dialling the port a second time gets rejected.
     func streamConnection(service name: String,
                           log connectionLog: @escaping (String) -> Void) throws -> AtcConnection {
         let service = try startService(name)
         if name == "com.apple.atc" { atcAnnouncedTLS = service.usesTLS }
-        if service.usesTLS {
-            connectionLog(String(format: LD("直连配对：服务 %@ 公布 TLS=是，本轮仍按明文连接"), name))
-        }
         if !service.usesTLS {
             let socket = service.fd
             var receive = timeval(tv_sec: 30, tv_usec: 0)
@@ -268,28 +267,17 @@ final class LockdownTransport {
                        socklen_t(MemoryLayout<timeval>.size))
             return AtcConnection(socket: socket, log: connectionLog)
         }
-        // TLS service (ATC on iOS 16): the FFI can hand us the port but cannot
-        // read the encrypted stream, so drop the probe socket and dial the same
-        // port again with our own client TLS.
-        let port = service.port
-        discard(name)
-        let channel = try TlsSocket.connect(candidate: candidate, port: port,
-                                            pairingData: pairingData, log: connectionLog)
+        let fd = service.fd
+        let channel = try TlsSocket.wrap(fd: fd, pairingData: pairingData, log: connectionLog)
+        releaseSocket(name)
         return AtcConnection(tls: channel, log: connectionLog)
     }
 
-    /// Drops the socket a probe `startService` opened, keeping the port.
-    private func discard(_ name: String) {
+    /// Hands the socket to a TLS channel: stop tracking it so `close()` does not
+    /// shut it down twice.
+    private func releaseSocket(_ name: String) {
         guard let index = services.lastIndex(where: { $0.name == name }) else { return }
-        if let device = services[index].device {
-            idevice_free(device)
-            services[index].device = nil
-        }
-        if services[index].fd >= 0 {
-            shutdown(services[index].fd, SHUT_RDWR)
-            Darwin.close(services[index].fd)
-            services[index].fd = -1
-        }
+        services[index].fd = -1
     }
 
     private func markConsumed(_ name: String) {

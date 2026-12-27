@@ -28,16 +28,15 @@ final class TlsSocket {
 
     // MARK: - Opening
 
-    static func connect(candidate: DirectLockdownTransport.Candidate,
-                        port: UInt16,
-                        pairingData: Data,
-                        log: @escaping (String) -> Void) throws -> TlsSocket {
+    /// Wraps an already-connected service socket in a client TLS session.
+    /// The socket must be the one `lockdownd_start_service` handed out: the
+    /// service ticket is bound to that connection, re-dialling the port is
+    /// rejected by the device.
+    static func wrap(fd: Int32,
+                     pairingData: Data,
+                     log: @escaping (String) -> Void) throws -> TlsSocket {
         let identity = try clientIdentity(pairingData: pairingData, log: log)
 
-        guard let fd = DirectLockdownTransport.openSocket(from: candidate, port: port, log: log) else {
-            throw LockdownFailure(message: String(format: L("免 VPN 直连：%@ 端口 %d 无法连接"),
-                                                  candidate.name, Int(port)))
-        }
         var receive = timeval(tv_sec: 30, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &receive,
                    socklen_t(MemoryLayout<timeval>.size))
@@ -84,7 +83,7 @@ final class TlsSocket {
             throw LockdownFailure(message: String(format: L("TLS 握手失败：%@"),
                                                   Self.describe(error)))
         }
-        log(String(format: LD("直连配对：%@ 已建立系统 TLS 客户端通道"), candidate.name))
+        log(LD("直连配对：服务端口已建立系统 TLS 客户端通道"))
         return TlsSocket(readStream: read, writeStream: write, fd: fd)
     }
 
