@@ -14,7 +14,7 @@ struct LockdownService {
     let name: String
     let port: UInt16
     let usesTLS: Bool
-    let fd: Int32
+    var fd: Int32
     /// `IdeviceHandle` for the service socket. Consumed by the FFI client that
     /// takes ownership (AFC) or by the plain-socket connection; nil afterwards.
     var device: OpaquePointer?
@@ -35,16 +35,19 @@ final class LockdownTransport {
     private var services: [LockdownService] = []
     /// Whether `com.apple.atc` announced `EnableServiceSSL` on this device.
     private(set) var atcAnnouncedTLS = false
+    private let pairingData: Data
     private let log: (String) -> Void
     private var closed = false
 
     private init(candidate: DirectLockdownTransport.Candidate,
                  client: OpaquePointer,
                  pairRecord: OpaquePointer,
+                 pairingData: Data,
                  log: @escaping (String) -> Void) {
         self.candidate = candidate
         self.client = client
         self.pairRecord = pairRecord
+        self.pairingData = pairingData
         self.log = log
     }
 
@@ -114,7 +117,8 @@ final class LockdownTransport {
             }
 
             let transport = LockdownTransport(candidate: candidate, client: client,
-                                              pairRecord: pairRecord, log: log)
+                                              pairRecord: pairRecord,
+                                              pairingData: classicData, log: log)
             log("lockdown 会话已建立：\(candidate.name)，iOS \(transport.stringValue("ProductVersion") ?? "?")")
             return transport
         }
@@ -257,11 +261,35 @@ final class LockdownTransport {
         if service.usesTLS {
             connectionLog(String(format: LD("直连配对：服务 %@ 公布 TLS=是，本轮仍按明文连接"), name))
         }
-        let socket = service.fd
-        var receive = timeval(tv_sec: 30, tv_usec: 0)
-        setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &receive,
-                   socklen_t(MemoryLayout<timeval>.size))
-        return AtcConnection(socket: socket, log: connectionLog)
+        if !service.usesTLS {
+            let socket = service.fd
+            var receive = timeval(tv_sec: 30, tv_usec: 0)
+            setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &receive,
+                       socklen_t(MemoryLayout<timeval>.size))
+            return AtcConnection(socket: socket, log: connectionLog)
+        }
+        // TLS service (ATC on iOS 16): the FFI can hand us the port but cannot
+        // read the encrypted stream, so drop the probe socket and dial the same
+        // port again with our own client TLS.
+        let port = service.port
+        discard(name)
+        let channel = try TlsSocket.connect(candidate: candidate, port: port,
+                                            pairingData: pairingData, log: connectionLog)
+        return AtcConnection(tls: channel, log: connectionLog)
+    }
+
+    /// Drops the socket a probe `startService` opened, keeping the port.
+    private func discard(_ name: String) {
+        guard let index = services.lastIndex(where: { $0.name == name }) else { return }
+        if let device = services[index].device {
+            idevice_free(device)
+            services[index].device = nil
+        }
+        if services[index].fd >= 0 {
+            shutdown(services[index].fd, SHUT_RDWR)
+            Darwin.close(services[index].fd)
+            services[index].fd = -1
+        }
     }
 
     private func markConsumed(_ name: String) {
@@ -274,7 +302,7 @@ final class LockdownTransport {
         closed = true
         for service in services {
             if let device = service.device { idevice_free(device) }
-            shutdown(service.fd, SHUT_RDWR)
+            if service.fd >= 0 { shutdown(service.fd, SHUT_RDWR) }
         }
         services.removeAll()
         lockdownd_client_free(client)
